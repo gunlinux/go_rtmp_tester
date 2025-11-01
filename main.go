@@ -356,7 +356,7 @@ func bandwidthtest(tcURL, streamKey string, durationSeconds int) TestResult {
 	}
 
 	start := time.Now()
-	
+
 	// Handle duration: 0 means infinite, otherwise use specified seconds
 	var end time.Time
 	if durationSeconds == 0 {
@@ -365,14 +365,44 @@ func bandwidthtest(tcURL, streamKey string, durationSeconds int) TestResult {
 	} else {
 		end = start.Add(time.Duration(durationSeconds) * time.Second)
 	}
-	
+
 	var timestamp uint32 = 0
-	var c = 0
+	c := 0
+	lastPrintTime := start
+
+	// Create ticker for printing every second
+	ticker := time.NewTicker(1 * time.Second)
+	defer ticker.Stop()
+
 	for time.Now().Before(end) {
 		audioMsg := NewMessage(5, RTMP_TYPE_AUDIO, streamID, timestamp, audioPayload)
 		new_count, _ := sendChunks(conn, audioMsg.SerializeChunked(4096))
 		c += new_count
 		timestamp += 10 // 10ms per frame
+
+		// Check if it's time to print the current bitrate
+		now := time.Now()
+		if now.Sub(lastPrintTime) >= 1*time.Second {
+			elapsed := now.Sub(start)
+			if elapsed.Seconds() > 0 {
+				currentBitrateBps := float64(c*8) / elapsed.Seconds()
+				currentBitrateKbps := currentBitrateBps / 1000.0
+				log.Printf("Current bitrate: %.2f kbps", currentBitrateKbps)
+			}
+			lastPrintTime = now
+		}
+
+		// Check for ticker events to print every second
+		select {
+		case <-ticker.C:
+			elapsed := now.Sub(start)
+			if elapsed.Seconds() > 0 {
+				currentBitrateBps := float64(c*8) / elapsed.Seconds()
+				currentBitrateKbps := currentBitrateBps / 1000.0
+				log.Printf("Current bitrate: %.2f kbps", currentBitrateKbps)
+			}
+		default:
+		}
 	}
 
 	elapsed := time.Since(start)
@@ -387,7 +417,7 @@ func bandwidthtest(tcURL, streamKey string, durationSeconds int) TestResult {
 	}
 	avgBitrateBps := float64(c*8) / elapsed.Seconds()
 	avgBitrateKbps := avgBitrateBps / 1000.0
-	
+
 	return TestResult{
 		TestTime:   elapsed,
 		BytesCount: c,
@@ -414,9 +444,9 @@ func main() {
 		streamKey = "SOMEKEY"
 		tcURL = "rtmp://localhost/stream"
 	}
-	
+
 	result := bandwidthtest(tcURL, streamKey, durationSeconds)
-	
+
 	// Print in JSON format
 	jsonResult, err := json.MarshalIndent(result, "", "  ")
 	if err != nil {
