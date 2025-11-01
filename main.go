@@ -306,7 +306,7 @@ func ParseRTMPURL(rtmpURL string) (server, app string, err error) {
 }
 
 // bandwidthtest performs the RTMP bandwidth test
-func bandwidthtest(tcURL, streamKey string) TestResult {
+func bandwidthtest(tcURL, streamKey string, durationSeconds int) TestResult {
 	var streamID uint32 = 1
 
 	server, app, err := ParseRTMPURL(tcURL)
@@ -356,7 +356,16 @@ func bandwidthtest(tcURL, streamKey string) TestResult {
 	}
 
 	start := time.Now()
-	end := start.Add(10 * time.Second)
+	
+	// Handle duration: 0 means infinite, otherwise use specified seconds
+	var end time.Time
+	if durationSeconds == 0 {
+		// Infinite test - we'll set a very long timeout to avoid hanging
+		end = time.Now().Add(24 * time.Hour) // 24 hours should be enough
+	} else {
+		end = start.Add(time.Duration(durationSeconds) * time.Second)
+	}
+	
 	var timestamp uint32 = 0
 	var c = 0
 	for time.Now().Before(end) {
@@ -391,16 +400,22 @@ func bandwidthtest(tcURL, streamKey string) TestResult {
 func main() {
 	var streamKey string
 	var tcURL string
+	var durationSeconds int
 
-	if len(os.Args) == 3 {
+	// Parse command line arguments
+	if len(os.Args) >= 3 {
 		tcURL = os.Args[1]
 		streamKey = os.Args[2]
+		if len(os.Args) >= 4 {
+			// Try to parse duration if provided
+			fmt.Sscanf(os.Args[3], "%d", &durationSeconds)
+		}
 	} else {
 		streamKey = "SOMEKEY"
 		tcURL = "rtmp://localhost/stream"
 	}
 	
-	result := bandwidthtest(tcURL, streamKey)
+	result := bandwidthtest(tcURL, streamKey, durationSeconds)
 	
 	// Print in JSON format
 	jsonResult, err := json.MarshalIndent(result, "", "  ")

@@ -23,13 +23,14 @@ go build -o rtmp_tester main.go
 
 ## Running
 
-The application accepts two arguments:
+The application accepts three arguments:
 1. RTMP URL (e.g., `rtmp://localhost/live`)
 2. Stream key (e.g., `stream_key`)
+3. Test duration in seconds (optional, 0 = infinite)
 
 Example usage:
 ```bash
-go run main.go rtmp://localhost/live stream_key
+go run main.go rtmp://localhost/live stream_key 10
 ```
 
 Or using the provided test script:
