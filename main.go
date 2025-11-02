@@ -370,6 +370,10 @@ func bandwidthtest(tcURL, streamKey string, durationSeconds int) TestResult {
 	c := 0
 	lastPrintTime := start
 
+	// Limit average bitrate to 10000 kbps (10,000,000 bits per second)
+	maxAvgBitrate := 10000.0                   // in kbps
+	maxAvgBitrateBps := maxAvgBitrate * 1000.0 // convert to bps
+
 	// Create ticker for printing every second
 	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
@@ -380,12 +384,29 @@ func bandwidthtest(tcURL, streamKey string, durationSeconds int) TestResult {
 		c += new_count
 		timestamp += 10 // 10ms per frame
 
+		// Check if we're exceeding the average bitrate limit
+		elapsed := time.Since(start).Seconds()
+		if elapsed > 0 {
+			currentAvgBitrateBps := float64(c*8) / elapsed
+			if currentAvgBitrateBps > maxAvgBitrateBps {
+				// Calculate how long we should wait to stay within the limit
+				requiredBytes := int(maxAvgBitrateBps * elapsed / 8)
+				if c > requiredBytes {
+					// Calculate delay needed to maintain average bitrate
+					sleepDuration := time.Duration((float64(c-requiredBytes)*8)/maxAvgBitrateBps) * time.Second
+					if sleepDuration > 0 {
+						time.Sleep(sleepDuration)
+					}
+				}
+			}
+		}
+
 		// Check if it's time to print the current bitrate
 		now := time.Now()
 		if now.Sub(lastPrintTime) >= 1*time.Second {
-			elapsed := now.Sub(start)
-			if elapsed.Seconds() > 0 {
-				currentBitrateBps := float64(c*8) / elapsed.Seconds()
+			elapsed := now.Sub(start).Seconds()
+			if elapsed > 0 {
+				currentBitrateBps := float64(c*8) / elapsed
 				currentBitrateKbps := currentBitrateBps / 1000.0
 				log.Printf("Current bitrate: %.2f kbps", currentBitrateKbps)
 			}
@@ -395,9 +416,9 @@ func bandwidthtest(tcURL, streamKey string, durationSeconds int) TestResult {
 		// Check for ticker events to print every second
 		select {
 		case <-ticker.C:
-			elapsed := now.Sub(start)
-			if elapsed.Seconds() > 0 {
-				currentBitrateBps := float64(c*8) / elapsed.Seconds()
+			elapsed := time.Since(start).Seconds()
+			if elapsed > 0 {
+				currentBitrateBps := float64(c*8) / elapsed
 				currentBitrateKbps := currentBitrateBps / 1000.0
 				log.Printf("Current bitrate: %.2f kbps", currentBitrateKbps)
 			}
